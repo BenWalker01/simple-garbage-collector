@@ -1,0 +1,30 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "LLDB Debugger",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/demo",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "stopOnEntry": false,
+            "sourceLanguages": ["c"],
+            "preLaunchTask": "build"
+        }
+    ],
+    "tasks": [
+        {
+            "label": "build",
+            "type": "shell",
+            "command": "gcc",
+            "args": [
+                "-g",  
+                "-O0", 
+                "-o",
+                "gc_demo",
+                "gc_demo.c"
+            ]
+        }
+    ]
+}
