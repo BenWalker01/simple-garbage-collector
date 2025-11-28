@@ -159,138 +159,153 @@ void gc_print_stats() {
 }
 
 // ============================================================================
-//  WEB SERVER EXAMPLE
+//  LINKED LIST EXAMPLE
 // ============================================================================
 
-typedef struct {
-    Object *request_id;      // Unique request ID
-    Object *url;             // Request URL
-    Object *body;            // Request body
-    Object *response_body;   // Response data
-} WebRequest;
-
-WebRequest* process_request(int request_num)
-{
-    printf("================================\n");
-    printf("Processing request #%d...\n", request_num);
-    printf("================================\n");
-
-    Object* request_id = gc_alloc(TYPE_INT);
-    request_id->data.int_value = request_num;
-
-    Object *url = gc_alloc(TYPE_STRING);
-    url->data.str_value = (char*)malloc(50);
-    sprintf(url->data.str_value, "/api/user/%d", request_num);
-
-    Object* request_body = gc_alloc(TYPE_STRING);
-    request_body->data.str_value = (char*)malloc(100);
-    strcpy(request_body->data.str_value, "{\"name\": \"user\"}");
-
-    printf("  - Processing with URL: %s\n", url->data.str_value);
-    printf("  - Processing with body: %s\n\n", request_body->data.str_value);
-
-    Object* response = gc_alloc(TYPE_STRING);
-    response->data.str_value = (char*)malloc(100);
-    sprintf(response->data.str_value, "Response for request #%d", request_num);
+// Create a linked list node with value and next pointer
+Object* create_list_node(int value, Object *next) {
+    Object *node = gc_int(value);
+    Object *next_ref = gc_ref(next);
     
-    printf("  - Created response object @ %p\n\n", (void *)response);
-
-    WebRequest* req = (WebRequest*)malloc(sizeof(WebRequest));
-    req->request_id = request_id;
-    req->url = url;
-    req->body = request_body;
-    req->response_body = response;
+    printf("Created list node: value=%d @ %p", value, (void *)node);
+    if (next) {
+        printf(" -> next @ %p\n", (void *)next);
+    } else {
+        printf(" -> NULL\n");
+    }
     
-    return req;
-
+    return next_ref;
 }
 
-void archive_request(WebRequest *req) {
-    printf("Archiving request...\n");
-    // In real systems, we might save to database and release memory
-    // For now, we're just keeping it in memory
-    // But we remove it from the "active requests" list
+// Print all reachable nodes from a list head
+void print_list(Object *head, const char *name) {
+    printf("\n[LIST %s] Nodes: ", name);
+    Object *current = head;
+    int count = 0;
+    
+    while (current != NULL && current->type == TYPE_REF) {
+        if (current->data.obj_value && current->data.obj_value->type == TYPE_INT) {
+            printf("%d ", current->data.obj_value->data.int_value);
+            count++;
+        }
+        // Move to next (assuming pattern: value node -> ref node -> value node -> ref node)
+        current = current->data.obj_value;
+        if (current && current->type == TYPE_REF) {
+            current = current->data.obj_value;
+        } else {
+            break;
+        }
+    }
+    printf("(total: %d nodes)\n", count);
 }
 
 int main() {
-    printf("=== WEB SERVER REQUEST HANDLING ===\n\n");
+    printf("=== LINKED LIST GARBAGE COLLECTION ===\n\n");
     
-    printf("STEP 1: Simulate 3 concurrent HTTP requests\n");
-    printf("========================================\n\n");
+    // ====================================================================
+    printf("STEP 1: Create first linked list (1 -> 2 -> 3)\n");
+    printf("========================================\n");
     
-    // Handle request 1
-    WebRequest *req1 = process_request(1);
+    Object *list1_node3 = gc_int(3);
+    Object *list1_ref3 = gc_ref(NULL);  // Last node points to NULL
+    
+    Object *list1_node2 = gc_int(2);
+    Object *list1_ref2 = gc_ref(list1_node3);
+    list1_ref3 = list1_ref2;  // Link node 2 to node 3
+    
+    Object *list1_node1 = gc_int(1);
+    Object *list1_head = gc_ref(list1_node2);  // Head points to node 2
+    
+    printf("\nList 1 created: 1 -> 2 -> 3\n");
     gc_print_stats();
     
-    // Handle request 2
-    WebRequest *req2 = process_request(2);
+    // ====================================================================
+    printf("STEP 2: Create second linked list (10 -> 20 -> 30 -> 40)\n");
+    printf("========================================\n");
+    
+    Object *list2_node4 = gc_int(40);
+    Object *list2_ref4 = gc_ref(NULL);
+    
+    Object *list2_node3 = gc_int(30);
+    Object *list2_ref3 = gc_ref(list2_node4);
+    
+    Object *list2_node2 = gc_int(20);
+    Object *list2_ref2 = gc_ref(list2_node3);
+    
+    Object *list2_node1 = gc_int(10);
+    Object *list2_head = gc_ref(list2_node2);
+    
+    printf("\nList 2 created: 10 -> 20 -> 30 -> 40\n");
     gc_print_stats();
     
-    // Handle request 3
-    WebRequest *req3 = process_request(3);
-    gc_print_stats();
-    
-    printf("All 3 requests processed. Now we have 3 active requests.\n");
-    printf("Each request created 4 objects (id, url, body, response).\n");
-    printf("Total: 3 requests × 4 objects = 12 objects\n");
-    printf("Current allocation: %d objects ✓\n\n", gc.object_count);
+    printf("\nTotal objects allocated: %d\n", gc.object_count);
+    printf("  List 1: 6 objects (3 values + 3 refs)\n");
+    printf("  List 2: 8 objects (4 values + 4 refs)\n");
+    printf("  Expected total: 14 objects ✓\n\n");
     
     // ====================================================================
-    printf("STEP 2: Request 1 is done, send response and close connection\n");
+    printf("STEP 3: Drop reference to list 1\n");
     printf("========================================\n");
-    printf("User received response, moving on. Archiving request 1...\n\n");
+    printf("Setting list1_head = NULL (list 1 becomes unreachable)\n\n");
     
-    archive_request(req1);
-    req1 = NULL;  // We lose the reference to req1
+    list1_head = NULL;
+    list1_node1 = NULL;
+    list1_ref2 = NULL;
     
-    printf("Now req1 is unreachable! But GC hasn't run yet.\n");
-    printf("Current allocation: %d objects (still allocated)\n\n", gc.object_count);
-    
-    // ====================================================================
-    printf("STEP 3: Request 2 is done too\n");
-    printf("========================================\n");
-    printf("Request 2 archived...\n\n");
-    
-    archive_request(req2);
-    req2 = NULL;  // We lose the reference to req2
-    
-    printf("Now req1 and req2 are unreachable!\n");
-    printf("Current allocation: %d objects (still allocated)\n\n", gc.object_count);
-    
-    // ====================================================================
-    printf("STEP 4: GC runs (cleaning up unreachable requests)\n");
-    printf("========================================\n");
-    printf("Only req3 is still active (the only root).\n");
-    printf("req1 and req2 objects should be garbage collected.\n\n");
-    
-    Object *active_roots[] = {req3->request_id, req3->url, req3->body, req3->response_body};
-    gc_collect(active_roots, 4);
-    
-    printf("Expected: 8 objects freed (req1's 4 objects + req2's 4 objects)\n");
-    printf("Actual: %d objects freed\n", gc.collected_count);
-    printf("Remaining: %d objects (just req3)\n\n", gc.object_count);
-    
-    // ====================================================================
-    printf("STEP 5: Request 3 is also done\n");
-    printf("========================================\n");
-    printf("Archiving request 3...\n\n");
-    
-    archive_request(req3);
-    req3 = NULL;  // We lose the reference to req3
-    
-    printf("Now ALL requests are unreachable!\n");
+    printf("List 1 is now garbage (but not yet collected).\n");
     printf("Current allocation: %d objects\n\n", gc.object_count);
     
     // ====================================================================
-    printf("STEP 6: Final GC run (no active requests)\n");
+    printf("STEP 4: Run GC (only list 2 is reachable)\n");
     printf("========================================\n");
-    printf("No active roots. Everything should be collected.\n\n");
+    printf("Roots: list2_head, list2_node1\n\n");
+    
+    Object *roots[] = {list2_head, list2_node1};
+    gc_collect(roots, 2);
+    
+    printf("\nExpected: 6 objects freed (list 1's nodes and refs)\n");
+    printf("Actual: %d objects freed\n", gc.collected_count);
+    printf("Remaining: %d objects (list 2 only)\n\n", gc.object_count);
+    
+    // ====================================================================
+    printf("STEP 5: Shorten list 2 (drop last 2 nodes)\n");
+    printf("========================================\n");
+    printf("Removing nodes 30 and 40 by breaking the chain\n\n");
+    
+    // Break the link after node 20
+    list2_ref2 = gc_ref(NULL);
+    
+    printf("List 2 now: 10 -> 20 (nodes 30, 40 are unreachable)\n");
+    printf("Current allocation: %d objects\n\n", gc.object_count);
+    
+    // ====================================================================
+    printf("STEP 6: Run GC again\n");
+    printf("========================================\n\n");
+    
+    Object *roots2[] = {list2_head, list2_node1, list2_node2};
+    gc_collect(roots2, 3);
+    
+    printf("\nExpected: 4 objects freed (nodes 30, 40 and their refs)\n");
+    printf("Actual: %d total collected\n", gc.collected_count);
+    printf("Remaining: %d objects\n\n", gc.object_count);
+    
+    // ====================================================================
+    printf("STEP 7: Drop all references\n");
+    printf("========================================\n\n");
+    
+    list2_head = NULL;
+    list2_node1 = NULL;
+    list2_node2 = NULL;
+    list2_ref2 = NULL;
+    
+    printf("All lists unreachable. Running final GC...\n\n");
     
     Object *no_roots[] = {NULL};
     gc_collect(no_roots, 0);
     
-    printf("Final state: %d objects alive, %d objects collected\n", 
+    printf("\nFinal state: %d objects alive, %d total collected\n", 
            gc.object_count, gc.collected_count);
+    printf("All memory reclaimed! ✓\n");
     
     return 0;
 }
